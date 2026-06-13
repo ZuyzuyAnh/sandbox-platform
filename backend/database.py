@@ -48,3 +48,6 @@ async def init_db() -> None:
         await conn.execute(
             text("ALTER TABLE llm_config ADD COLUMN IF NOT EXISTS model_map JSONB DEFAULT '{}'")
         )
+        await conn.execute(
+            text("ALTER TABLE users ADD COLUMN IF NOT EXISTS sandbox_role VARCHAR")
+        )
