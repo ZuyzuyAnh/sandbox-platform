@@ -108,16 +108,15 @@ async def decrement_rate_limit(user_id: str, tokens_used: int, db: AsyncSession,
         await redis.set(key, new_remaining, ex=user.token_limit_window_minutes * 60)
 
 
-def no_tokens_sse_stream() -> AsyncGenerator[str, None]:
-    """Inject a synthetic Anthropic SSE response telling the user their limit is exhausted."""
+def _synthetic_sse_stream(model_label: str, text: str) -> AsyncGenerator[str, None]:
+    """Generic synthetic Anthropic SSE stream for injecting error/info messages."""
     async def _gen():
         message_id = f"msg_{uuid.uuid4().hex[:24]}"
-        text = "You have exhausted your token quota for this window. Please contact your administrator."
         yield _sse("message_start", {
             "type": "message_start",
             "message": {
                 "id": message_id, "type": "message", "role": "assistant",
-                "content": [], "model": "rate-limited",
+                "content": [], "model": model_label,
                 "stop_reason": None, "stop_sequence": None,
                 "usage": {"input_tokens": 0, "output_tokens": 0},
             },
@@ -139,6 +138,21 @@ def no_tokens_sse_stream() -> AsyncGenerator[str, None]:
         })
         yield _sse("message_stop", {"type": "message_stop"})
     return _gen()
+
+
+def no_tokens_sse_stream() -> AsyncGenerator[str, None]:
+    return _synthetic_sse_stream(
+        "rate-limited",
+        "You have exhausted your token quota for this window. Please contact your administrator.",
+    )
+
+
+def no_model_sse_stream(requested_model: str) -> AsyncGenerator[str, None]:
+    return _synthetic_sse_stream(
+        "unmapped-model",
+        f"Model '{requested_model}' is not mapped to a provider model. "
+        "Please ask your administrator to configure it.",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -415,7 +429,16 @@ async def proxy(
 ) -> AsyncGenerator[str, None]:
     """Translate Anthropic-format body, call LiteLLM, stream back as Anthropic SSE."""
     messages = _to_openai_messages(body)
-    model = _litellm_model(config)
+
+    requested_model = body.get("model", "")
+    model_map = config.model_map or {}
+    if model_map:
+        if requested_model not in model_map:
+            return no_model_sse_stream(requested_model or "unknown")
+        model = model_map[requested_model]
+    else:
+        model = _litellm_model(config)
+        logger.info("No model_map configured — falling back to default model %s for request model '%s'", model, requested_model)
 
     kwargs: dict = {
         "model": model,
