@@ -26,7 +26,10 @@
       "Bash(python3.13 --version)",
       "Read(//usr/local/bin/**)",
       "Read(//opt/homebrew/bin/**)",
-      "Bash(pyenv versions *)"
+      "Bash(pyenv versions *)",
+      "Bash(./api-test/set-model-map.sh)",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)"
     ]
   }
 }

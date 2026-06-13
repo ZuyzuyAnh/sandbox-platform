@@ -111,11 +111,26 @@
       </root>
     </mxGraphModel>
   </diagram>
-  <diagram id="jXYUl-QtM3Tj_9xu6vwA" name="Page-2">
-    <mxGraphModel dx="1414" dy="824" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+  <diagram id="jXYUl-QtM3Tj_9xu6vwA" name="modelMap">
+    <mxGraphModel dx="725" dy="423" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
+        <mxCell id="O193FNPDCfoLY91zPlBF-1" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};" value="sandbox" vertex="1">
+          <mxGeometry height="840" width="100" x="40" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="O193FNPDCfoLY91zPlBF-2" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};" value="Backend" vertex="1">
+          <mxGeometry height="840" width="100" x="240" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="O193FNPDCfoLY91zPlBF-5" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;newEdgeStyle={&quot;curved&quot;:0,&quot;rounded&quot;:0};" value="Provider(DB_T)" vertex="1">
+          <mxGeometry height="840" width="100" x="440" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="O193FNPDCfoLY91zPlBF-7" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;curved=0;rounded=0;" target="O193FNPDCfoLY91zPlBF-2" value="chat(model)">
+          <mxGeometry relative="1" width="80" as="geometry">
+            <mxPoint x="90" y="370" as="sourcePoint" />
+            <mxPoint x="170" y="370" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>
