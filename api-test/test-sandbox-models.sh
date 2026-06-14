@@ -33,12 +33,12 @@ KEY_PREFIX=$(echo "$KEY_RESP"  | python3 -c "import sys,json; print(json.load(sy
 [ -n "$VIRTUAL_KEY" ] && pass "Virtual key: ${KEY_PREFIX}..." || fail "Key creation failed"
 
 # ── 3. Send "hello" for each model ───────────────────────────────────────────
-declare -A RESULTS  # model -> "input output reply"
+MODELS="claude-opus-4-8 claude-sonnet-4-6 claude-haiku-4-5-20251001"
 
+# Results stored as plain files: /tmp/result_<model>
 send_message() {
   local model="$1"
   local session_id="$2"
-
   local sse_file
   sse_file=$(mktemp)
 
@@ -57,7 +57,7 @@ send_message() {
 
   [ "$http_code" = "200" ] || { fail "HTTP $http_code for $model: $(cat "$sse_file")"; }
 
-  RESULTS[$model]=$(python3 - "$sse_file" <<'PYEOF'
+  python3 - "$sse_file" <<'PYEOF' > "/tmp/result_${model}"
 import sys, json
 
 with open(sys.argv[1]) as f:
@@ -78,30 +78,23 @@ for block in raw.strip().split("\n\n"):
     if event_type and data:
         events.append((event_type, data))
 
-msg_start  = next((d for t, d in events if t == "message_start"), {})
 msg_delta  = next((d for t, d in events if t == "message_delta"), {})
 deltas     = [d for t, d in events if t == "content_block_delta"]
 
-input_tokens  = msg_start.get("message", {}).get("usage", {}).get("input_tokens", 0)
+# input_tokens and output_tokens are both in message_delta (Azure returns usage at end of stream)
+input_tokens  = msg_delta.get("usage", {}).get("input_tokens", 0)
 output_tokens = msg_delta.get("usage", {}).get("output_tokens", 0)
 reply         = "".join(d["delta"].get("text", "") for d in deltas).strip()
 
 print(f"{input_tokens} {output_tokens} {reply}")
 PYEOF
-)
   rm -f "$sse_file"
 }
 
-MODELS=(
-  "claude-opus-4-8"
-  "claude-sonnet-4-6"
-  "claude-haiku-4-5-20251001"
-)
-
-for model in "${MODELS[@]}"; do
+for model in $MODELS; do
   step "Sending 'hello' as $model"
   send_message "$model" "test-session-$model"
-  read -r inp out reply <<< "${RESULTS[$model]}"
+  read -r inp out reply < "/tmp/result_${model}"
   info "input_tokens:  $inp"
   info "output_tokens: $out"
   info "reply:         $reply"
@@ -114,10 +107,11 @@ echo ""
 printf "${BOLD}  %-35s %12s %13s %10s  %-30s${NC}\n" "Model" "Input tokens" "Output tokens" "Total" "Reply"
 printf "  %s\n" "$(printf '%.0s─' {1..100})"
 
-for model in "${MODELS[@]}"; do
-  read -r inp out reply <<< "${RESULTS[$model]}"
+for model in $MODELS; do
+  read -r inp out reply < "/tmp/result_${model}"
   total=$(( inp + out ))
   printf "  %-35s %12s %13s %10s  %-30s\n" "$model" "$inp" "$out" "$total" "$reply"
+  rm -f "/tmp/result_${model}"
 done
 echo ""
 

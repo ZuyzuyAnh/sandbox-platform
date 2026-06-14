@@ -89,23 +89,18 @@ async def check_rate_limit(user_id: str, db: AsyncSession, redis: Redis) -> int 
 
 
 async def decrement_rate_limit(user_id: str, tokens_used: int, db: AsyncSession, redis: Redis) -> None:
-    """Decrement remaining tokens after a successful stream. Clamp at 0."""
+    """Atomically decrement remaining tokens after a successful stream. Clamp at 0."""
+    if tokens_used <= 0:
+        return
     key = _rate_key(user_id)
-    remaining = await redis.get(key)
-    if remaining is None:
-        return  # Window expired mid-stream or user is unlimited — nothing to do
-
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if not user or user.token_limit is None or user.token_limit_window_minutes is None:
-        return  # Became unlimited — nothing to do
-
-    new_remaining = max(0, int(remaining) - tokens_used)
+    # Read TTL first — if the window expired mid-stream, don't create a new key
     ttl = await redis.ttl(key)
-    if ttl > 0:
-        await redis.set(key, new_remaining, ex=ttl)
-    else:
-        await redis.set(key, new_remaining, ex=user.token_limit_window_minutes * 60)
+    if ttl < 0:
+        return  # -2 = key gone (window expired), -1 = no expiry (shouldn't happen)
+    # Atomically decrement; clamp to 0 if it goes negative, preserving the TTL
+    new_remaining = await redis.decrby(key, tokens_used)
+    if new_remaining < 0:
+        await redis.set(key, 0, ex=ttl)
 
 
 def _synthetic_sse_stream(model_label: str, text: str) -> AsyncGenerator[str, None]:
@@ -379,7 +374,7 @@ async def stream_as_anthropic(
     yield _sse("message_delta", {
         "type": "message_delta",
         "delta": {"stop_reason": stop_reason, "stop_sequence": None},
-        "usage": {"output_tokens": output_tokens},
+        "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens},
     })
 
     await _record_usage(user_id, virtual_key_id, session_id, model, input_tokens, output_tokens)
