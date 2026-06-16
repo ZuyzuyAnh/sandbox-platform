@@ -123,11 +123,11 @@ export async function fetchUsers(): Promise<UserRecord[]> {
   return res.json()
 }
 
-export async function createUser(email: string, password: string, role: string): Promise<UserRecord> {
+export async function createUser(email: string, password: string, role: string, sandbox_role?: string | null): Promise<UserRecord> {
   const res = await apiFetch(`${apiBase()}/api/users`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password, role }),
+    body: JSON.stringify({ email, password, role, sandbox_role: sandbox_role ?? null }),
   })
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))

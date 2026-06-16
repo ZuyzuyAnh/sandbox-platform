@@ -26,10 +26,18 @@ function fmtWindow(m: number): string {
 
 // ── Create user modal ──────────────────────────────────────────────────────────
 
+const SANDBOX_ROLES: { value: SandboxRole; label: string }[] = [
+  { value: 'ba',     label: 'BA' },
+  { value: 'dev',    label: 'Dev' },
+  { value: 'tester', label: 'Tester' },
+  { value: 'devops', label: 'DevOps' },
+]
+
 function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<'user' | 'admin'>('user')
+  const [sandboxRole, setSandboxRole] = useState<SandboxRole | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -38,7 +46,7 @@ function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreate
     setSaving(true)
     setError(null)
     try {
-      await createUser(email, password, role)
+      await createUser(email, password, role, sandboxRole)
       onCreated()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create user')
@@ -91,6 +99,32 @@ function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreate
               placeholder="Initial password"
               className="w-full px-3 py-2.5 text-sm bg-app border border-line rounded-lg text-fg placeholder:text-fg-subtle focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
             />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-fg-muted mb-1.5">Sandbox role <span className="text-fg-subtle font-normal">— optional</span></label>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSandboxRole(null)}
+                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                  sandboxRole === null ? 'bg-raised text-fg border-fg-subtle/40' : 'bg-app text-fg-subtle border-line hover:text-fg'
+                }`}
+              >
+                — none —
+              </button>
+              {SANDBOX_ROLES.map(r => (
+                <button
+                  key={r.value}
+                  type="button"
+                  onClick={() => setSandboxRole(r.value)}
+                  className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                    sandboxRole === r.value ? ROLE_BADGE[r.value] : 'bg-app text-fg-muted border-line hover:text-fg'
+                  }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
           </div>
           {error && (
             <p className="text-xs text-danger bg-danger/10 border border-danger/20 rounded-lg px-3 py-2">{error}</p>
