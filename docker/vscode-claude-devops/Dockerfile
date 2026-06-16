@@ -22,13 +22,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends gnupg \
     && apt-get update && apt-get install -y --no-install-recommends terraform \
     && rm -rf /var/lib/apt/lists/*
 
-# AWS CLI v2
-RUN curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m).zip" -o /tmp/awscliv2.zip \
-    && apt-get update && apt-get install -y --no-install-recommends unzip \
+# AWS CLI v2 (arch-agnostic: picks aarch64 or x86_64 at build time)
+RUN apt-get update && apt-get install -y --no-install-recommends unzip \
+    && rm -rf /var/lib/apt/lists/* \
+    && AWSCLI_ARCH=$(uname -m) \
+    && curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${AWSCLI_ARCH}.zip" -o /tmp/awscliv2.zip \
     && unzip -q /tmp/awscliv2.zip -d /tmp \
     && /tmp/aws/install \
-    && rm -rf /tmp/awscliv2.zip /tmp/aws \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /tmp/awscliv2.zip /tmp/aws
 
 # Docker CLI only (no daemon)
 RUN apt-get update \

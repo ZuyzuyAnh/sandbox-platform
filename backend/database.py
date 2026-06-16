@@ -48,6 +48,9 @@ async def init_db() -> None:
             text("ALTER TABLE vscode_sessions ADD COLUMN IF NOT EXISTS virtual_key_id VARCHAR")
         )
         await conn.execute(
+            text("ALTER TABLE llm_config ADD COLUMN IF NOT EXISTS model_map JSONB DEFAULT '{}'")
+        )
+        await conn.execute(
             text("ALTER TABLE users ADD COLUMN IF NOT EXISTS sandbox_role VARCHAR")
         )
         await conn.execute(

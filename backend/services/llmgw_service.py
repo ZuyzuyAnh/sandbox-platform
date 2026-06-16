@@ -90,35 +90,29 @@ async def check_rate_limit(user_id: str, db: AsyncSession, redis: Redis) -> int 
 
 
 async def decrement_rate_limit(user_id: str, tokens_used: int, db: AsyncSession, redis: Redis) -> None:
-    """Decrement remaining tokens after a successful stream. Clamp at 0."""
+    """Atomically decrement remaining tokens after a successful stream. Clamp at 0."""
+    if tokens_used <= 0:
+        return
     key = _rate_key(user_id)
-    remaining = await redis.get(key)
-    if remaining is None:
-        return  # Window expired mid-stream or user is unlimited — nothing to do
-
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if not user or user.token_limit is None or user.token_limit_window_minutes is None:
-        return  # Became unlimited — nothing to do
-
-    new_remaining = max(0, int(remaining) - tokens_used)
+    # Read TTL first — if the window expired mid-stream, don't create a new key
     ttl = await redis.ttl(key)
-    if ttl > 0:
-        await redis.set(key, new_remaining, ex=ttl)
-    else:
-        await redis.set(key, new_remaining, ex=user.token_limit_window_minutes * 60)
+    if ttl < 0:
+        return  # -2 = key gone (window expired), -1 = no expiry (shouldn't happen)
+    # Atomically decrement; clamp to 0 if it goes negative, preserving the TTL
+    new_remaining = await redis.decrby(key, tokens_used)
+    if new_remaining < 0:
+        await redis.set(key, 0, ex=ttl)
 
 
-def no_tokens_sse_stream() -> AsyncGenerator[str, None]:
-    """Inject a synthetic Anthropic SSE response telling the user their limit is exhausted."""
+def _synthetic_sse_stream(model_label: str, text: str) -> AsyncGenerator[str, None]:
+    """Generic synthetic Anthropic SSE stream for injecting error/info messages."""
     async def _gen():
         message_id = f"msg_{uuid.uuid4().hex[:24]}"
-        text = "You have exhausted your token quota for this window. Please contact your administrator."
         yield _sse("message_start", {
             "type": "message_start",
             "message": {
                 "id": message_id, "type": "message", "role": "assistant",
-                "content": [], "model": "rate-limited",
+                "content": [], "model": model_label,
                 "stop_reason": None, "stop_sequence": None,
                 "usage": {"input_tokens": 0, "output_tokens": 0},
             },
@@ -424,7 +418,7 @@ async def stream_as_anthropic(
     yield _sse("message_delta", {
         "type": "message_delta",
         "delta": {"stop_reason": stop_reason, "stop_sequence": None},
-        "usage": {"output_tokens": output_tokens},
+        "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens},
     })
 
     # Record two views of usage:
@@ -541,7 +535,16 @@ async def proxy(
 ) -> AsyncGenerator[str, None]:
     """Translate Anthropic-format body, call LiteLLM, stream back as Anthropic SSE."""
     messages = _to_openai_messages(body)
-    model = _litellm_model(config)
+
+    requested_model = body.get("model", "")
+    model_map = config.model_map or {}
+    if model_map:
+        if requested_model not in model_map:
+            return no_model_sse_stream(requested_model or "unknown")
+        model = model_map[requested_model]
+    else:
+        model = _litellm_model(config)
+        logger.info("No model_map configured — falling back to default model %s for request model '%s'", model, requested_model)
 
     kwargs: dict = {
         "model": model,

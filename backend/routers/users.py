@@ -24,6 +24,7 @@ class CreateUserRequest(BaseModel):
     email: str
     password: str
     role: str = "user"
+    sandbox_role: str | None = None
 
 
 VALID_SANDBOX_ROLES = {"ba", "dev", "tester", "devops"}
@@ -90,11 +91,15 @@ async def create_user(
     if req.role not in ("user", "admin"):
         raise HTTPException(status_code=400, detail="role must be 'user' or 'admin'")
 
+    if req.sandbox_role is not None and req.sandbox_role not in VALID_SANDBOX_ROLES:
+        raise HTTPException(status_code=400, detail=f"sandbox_role must be one of {sorted(VALID_SANDBOX_ROLES)} or null")
+
     user = User(
         id=str(uuid.uuid4()),
         email=req.email,
         hashed_password=hash_password(req.password),
         role=req.role,
+        sandbox_role=req.sandbox_role,
     )
     db.add(user)
 

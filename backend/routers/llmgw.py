@@ -3,7 +3,8 @@ LLM Gateway routes — /api/llmgw/*
 
 Endpoints:
   Admin only:
-    GET/PUT /api/llmgw/config         — manage LLM backend config
+    GET/PUT  /api/llmgw/config            — manage LLM backend config
+    GET/PUT  /api/llmgw/config/model-map  — manage Anthropic → provider model mapping
 
   Authenticated users:
     POST   /api/llmgw/keys            — create a virtual API key
@@ -47,17 +48,26 @@ router = APIRouter(prefix="/api/llmgw", tags=["llmgw"])
 class LLMConfigResponse(BaseModel):
     provider: str
     endpoint_url: str
-    model_name: str
+    default_model: str
     api_version: str | None
-    # api_key intentionally omitted from response
+    # api_key and model_map intentionally omitted from response
 
 
 class LLMConfigUpdate(BaseModel):
     provider: str
     endpoint_url: str
     api_key: str
-    model_name: str
+    default_model: str
     api_version: str | None = None
+
+
+class ModelMapUpdate(BaseModel):
+    model_map: dict[str, str]  # anthropic model name -> provider model string (e.g. "azure/gpt-5")
+
+
+class ModelMapPatch(BaseModel):
+    # Values set to null remove that entry; new keys are added; unmentioned keys are untouched.
+    model_map: dict[str, str | None]
 
 
 class VirtualKeyCreate(BaseModel):
@@ -147,7 +157,7 @@ async def get_config(
     return LLMConfigResponse(
         provider=config.provider,
         endpoint_url=config.endpoint_url,
-        model_name=config.model_name,
+        default_model=config.model_name,
         api_version=config.api_version,
     )
 
@@ -162,7 +172,7 @@ async def update_config(
     config.provider = body.provider
     config.endpoint_url = body.endpoint_url.rstrip("/")
     config.api_key = body.api_key
-    config.model_name = body.model_name
+    config.model_name = body.default_model
     config.api_version = body.api_version
     config.updated_by_id = admin.id
     await db.commit()
@@ -170,9 +180,47 @@ async def update_config(
     return LLMConfigResponse(
         provider=config.provider,
         endpoint_url=config.endpoint_url,
-        model_name=config.model_name,
+        default_model=config.model_name,
         api_version=config.api_version,
     )
+
+
+@router.get("/config/model-map")
+async def get_model_map(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    config = await llmgw_service.get_llm_config(db)
+    return config.model_map or {}
+
+
+@router.put("/config/model-map", status_code=status.HTTP_204_NO_CONTENT)
+async def update_model_map(
+    body: ModelMapUpdate,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    config = await llmgw_service.get_llm_config(db)
+    config.model_map = body.model_map
+    await db.commit()
+
+
+@router.patch("/config/model-map")
+async def patch_model_map(
+    body: ModelMapPatch,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    config = await llmgw_service.get_llm_config(db)
+    current = dict(config.model_map or {})
+    for model, target in body.model_map.items():
+        if target is None:
+            current.pop(model, None)
+        else:
+            current[model] = target
+    config.model_map = current
+    await db.commit()
+    return current
 
 
 # ---------------------------------------------------------------------------

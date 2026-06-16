@@ -108,7 +108,6 @@ async def create_session(
     )
     sandbox_env = {
         "ANTHROPIC_BASE_URL": gateway_base_url,
-        "ANTHROPIC_AUTH_TOKEN": raw_key,
     }
 
     image = ROLE_IMAGE.get(current_user.sandbox_role or "", settings.vscode_image)
