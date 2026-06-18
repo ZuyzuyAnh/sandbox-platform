@@ -50,6 +50,13 @@ def _litellm_model(config: LLMConfig) -> str:
 # ---------------------------------------------------------------------------
 
 async def authenticate_virtual_key(raw_key: str, db: AsyncSession) -> VirtualKey | None:
+    result = await db.execute(
+        select(VirtualKey).where(VirtualKey.key_value == raw_key, VirtualKey.is_active == True)
+    )
+    vk = result.scalar_one_or_none()
+    if vk:
+        return vk
+    # Fallback: legacy keys stored as hash only
     key_hash = VirtualKey.hash_key(raw_key)
     result = await db.execute(
         select(VirtualKey).where(VirtualKey.key_hash == key_hash, VirtualKey.is_active == True)

@@ -15,7 +15,8 @@ class VirtualKey(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     user_id: Mapped[str] = mapped_column(String, nullable=False)
     key_hash: Mapped[str] = mapped_column(String, unique=True, nullable=False)
-    # First 12 chars (e.g. "sk-a1b2c3d4e5") shown in UI for identification — never the full key
+    key_value: Mapped[str | None] = mapped_column(String, unique=True, nullable=True)
+    # First 12 chars (e.g. "sk-a1b2c3d4e5") shown in UI for identification
     key_prefix: Mapped[str] = mapped_column(String, nullable=False)
     label: Mapped[str | None] = mapped_column(String, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

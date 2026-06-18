@@ -96,6 +96,7 @@ async def create_session(
     vk = VirtualKey(
         user_id=current_user.id,
         key_hash=key_hash,
+        key_value=raw_key,
         key_prefix=key_prefix,
         label="vscode-session",
     )
@@ -108,6 +109,7 @@ async def create_session(
     )
     sandbox_env = {
         "ANTHROPIC_BASE_URL": gateway_base_url,
+        "ANTHROPIC_API_KEY": raw_key,
     }
 
     image = ROLE_IMAGE.get(current_user.sandbox_role or "", settings.vscode_image)

@@ -237,6 +237,7 @@ async def create_key(
     vk = VirtualKey(
         user_id=current_user.id,
         key_hash=key_hash,
+        key_value=raw_key,
         key_prefix=key_prefix,
         label=body.label,
         token_limit=body.token_limit,
