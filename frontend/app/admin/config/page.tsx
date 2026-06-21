@@ -30,7 +30,7 @@ export default function GatewayConfigPage() {
       .then(cfg => {
         setProvider(cfg.provider)
         setEndpointUrl(cfg.endpoint_url)
-        setModelName(cfg.model_name)
+        setModelName(cfg.default_model)
         setApiVersion(cfg.api_version ?? '')
         setConfigured(Boolean(cfg.endpoint_url))
       })
@@ -48,7 +48,7 @@ export default function GatewayConfigPage() {
         provider,
         endpoint_url: endpointUrl.trim(),
         api_key: apiKey,
-        model_name: modelName.trim(),
+        default_model: modelName.trim(),
         api_version: apiVersion.trim() || null,
       })
       setConfigured(Boolean(cfg.endpoint_url))

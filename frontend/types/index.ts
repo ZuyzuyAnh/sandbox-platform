@@ -136,7 +136,7 @@ export interface LogLine {
 export interface LLMConfig {
   provider: string
   endpoint_url: string
-  model_name: string
+  default_model: string
   api_version: string | null
 }
 
