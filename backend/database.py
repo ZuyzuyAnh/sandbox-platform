@@ -54,6 +54,9 @@ async def init_db() -> None:
             text("ALTER TABLE users ADD COLUMN IF NOT EXISTS sandbox_role VARCHAR")
         )
         await conn.execute(
+            text("ALTER TABLE users ADD COLUMN IF NOT EXISTS api_key VARCHAR")
+        )
+        await conn.execute(
             text(
                 "CREATE TABLE IF NOT EXISTS user_guardrails ("
                 "user_id VARCHAR NOT NULL, policy_id VARCHAR NOT NULL, "

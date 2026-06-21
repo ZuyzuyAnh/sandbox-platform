@@ -145,6 +145,16 @@ class KeyGuardrailUpdate(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Health check — Claude Code sends HEAD /api/llmgw before making API calls
+# ---------------------------------------------------------------------------
+
+@router.get("")
+@router.head("")
+async def llmgw_health():
+    return {"status": "ok"}
+
+
+# ---------------------------------------------------------------------------
 # Admin: LLM config management
 # ---------------------------------------------------------------------------
 

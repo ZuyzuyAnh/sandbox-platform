@@ -31,10 +31,10 @@ Internet → EC2 (t3.micro)
 
 1. AWS Console → **EC2** → **Launch instance**
 2. **Name:** `opensandbox-dashboard`
-3. **AMI:** Amazon Linux 2023
-4. **Instance type:** `t3.micro` (Free tier)
+3. **AMI:** Ubuntu 22.04 LTS (search "Ubuntu" in the AMI catalog)
+4. **Instance type:** `t3.large` (8 GiB RAM, 2 vCPU) — minimum for running concurrent sandboxes; `t3.xlarge` recommended for demos with multiple users
 5. **Key pair:** create or select one
-6. **Storage:** 30 GiB gp3 (free tier)
+6. **Storage:** 50 GiB gp3 (role images take ~10 GiB each)
 7. **Security group** — create with these inbound rules:
 
    | Type        | Port range    | Source        | Purpose                    |
@@ -54,60 +54,42 @@ Internet → EC2 (t3.micro)
 SSH in:
 
 ```bash
-ssh -i your-key.pem ec2-user@203.0.113.10
+ssh -i your-key.pem ubuntu@203.0.113.10
 ```
 
 Install Docker:
 
 ```bash
-sudo dnf update -y
-sudo dnf install -y docker git
+sudo apt-get update -y
+sudo apt-get install -y ca-certificates curl git
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] \
+  https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | \
+  sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update -y
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 sudo systemctl enable --now docker
-sudo usermod -aG docker ec2-user
+sudo usermod -aG docker ubuntu
+newgrp docker
 ```
 
-Log out and back in so `docker` works without sudo (`docker ps` without `sudo`).
-
-Install **Compose** and **Buildx** (not in default AL2023 repos):
+Verify:
 
 ```bash
-# Compose v2 plugin
-sudo mkdir -p /usr/local/lib/docker/cli-plugins
-sudo curl -SL "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-$(uname -m)" \
-  -o /usr/local/lib/docker/cli-plugins/docker-compose
-sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
-
-# Buildx (required for `docker compose build` on recent Compose)
-ARCH=amd64
-[ "$(uname -m)" = "aarch64" ] && ARCH=arm64
-BUILDX_VERSION=v0.20.1
-sudo curl -SL "https://github.com/docker/buildx/releases/download/${BUILDX_VERSION}/buildx-${BUILDX_VERSION}.linux-${ARCH}" \
-  -o /usr/local/lib/docker/cli-plugins/docker-buildx
-sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-buildx
-
+docker ps
 docker compose version
-docker buildx version
 ```
 
-If `docker ps` still says “permission denied”, run `newgrp docker` or log out and SSH in again.
-
-If you see **`compose build requires buildx 0.17.0 or later`**, install plugins (use the same user/sudo you use for compose):
-
-```bash
-chmod +x deploy/install-docker-plugins.sh
-./deploy/install-docker-plugins.sh
-# or: sudo ./deploy/install-docker-plugins.sh
-
-docker buildx version   # must show 0.17+
-sudo docker compose -f docker-compose.prod.yaml --env-file .env.production up -d --build
-```
+Both `docker compose` and `docker buildx` are included in the Ubuntu Docker packages above — no separate installation needed.
 
 ---
 
 ## Step 3 — Clone and configure environment files
 
 ```bash
-git clone <your-repo-url> ~/sandbox
+git clone https://github.com/<your-org>/<your-repo>.git ~/sandbox
 cd ~/sandbox
 ```
 
@@ -140,18 +122,27 @@ cp backend/.env.production.example backend/.env.production
 nano backend/.env.production
 ```
 
-Set:
+Set (replace `203.0.113.10` and `<strong-password>`):
 
 ```env
 OPENSANDBOX_URL=http://opensandbox:8080
 OPENSANDBOX_SESSION_HOST=203.0.113.10
-DATABASE_URL=postgresql+asyncpg://postgres:<same-password>@postgres:5432/opensandbox
+DATABASE_URL=postgresql+asyncpg://postgres:<strong-password>@postgres:5432/opensandbox
 REDIS_URL=redis://redis:6379
 CORS_ORIGINS=http://203.0.113.10
 VSCODE_IMAGE=sandbox-registry.cn-zhangjiakou.cr.aliyuncs.com/opensandbox/vscode:latest
+SECRET_KEY=$(openssl rand -hex 32)
+SANDBOX_ANTHROPIC_BASE_URL=http://172.17.0.1/api/llmgw
+```
+
+Generate `SECRET_KEY` in one command:
+
+```bash
+echo "SECRET_KEY=$(openssl rand -hex 32)" >> backend/.env.production
 ```
 
 `OPENSANDBOX_SESSION_HOST` must match `OPENSANDBOX_SESSION_EIP`.
+`SANDBOX_ANTHROPIC_BASE_URL` points Claude CLI (inside sandboxes) to the LLM gateway through nginx on port 80 (the Docker host bridge IP `172.17.0.1`).
 
 ### 3c. Frontend env (optional local builds)
 
@@ -163,7 +154,26 @@ Docker Compose build uses root `.env.production` build args; this file is for re
 
 ---
 
-## Step 4 — Pull VS Code image and start the stack
+## Step 4 — Build sandbox role images
+
+Each user role (`ba`, `frontend_dev`, `backend_dev`, `tester`, `devops`) has its own Docker image with role-specific tools pre-installed. Build them once on the EC2 host:
+
+```bash
+cd ~/sandbox
+bash docker/build-role-images.sh
+```
+
+This builds `opensandbox/vscode-claude:latest` (base) and one image per role. Takes 5–15 minutes on first run. Subsequent builds are faster (layer cache).
+
+Verify images were created:
+
+```bash
+docker images | grep vscode-claude
+```
+
+---
+
+## Step 5 — Pull VS Code image and start the stack
 
 ```bash
 cd ~/sandbox
@@ -184,12 +194,45 @@ Wait until OpenSandbox logs show the server listening on `0.0.0.0:8080`.
 
 ---
 
-## Step 5 — Verify
+## Step 6 — Create the first admin user
+
+The platform has no default credentials. Create the admin account via the backend CLI:
+
+```bash
+docker compose -f docker-compose.prod.yaml exec backend uv run python -c "
+import asyncio
+from database import init_db, AsyncSessionLocal
+from models.user import User
+from auth import hash_password
+import uuid
+
+async def create_admin():
+    await init_db()
+    async with AsyncSessionLocal() as db:
+        user = User(
+            id=str(uuid.uuid4()),
+            email='admin@example.com',
+            hashed_password=hash_password('change-me'),
+            role='admin',
+        )
+        db.add(user)
+        await db.commit()
+    print('Admin created: admin@example.com')
+
+asyncio.run(create_admin())
+"
+```
+
+Change `admin@example.com` and `change-me` to your real credentials before running.
+
+---
+
+## Step 7 — Verify
 
 1. **Health:** `curl http://203.0.113.10/healthz` → `{"status":"ok"}`
-2. **Dashboard:** open `http://203.0.113.10` in a browser
-3. **Spawn:** click **Spawn VS Code Session** — a new tab should open `http://203.0.113.10:<port>/proxy/8443/`
-4. **Claude:** install/sign in to the Claude extension inside VS Code in the browser
+2. **Dashboard:** open `http://203.0.113.10` in a browser → log in with the admin credentials you just created
+3. **Spawn:** click **New session** — a new VS Code tab should open
+4. **Claude CLI:** open the terminal inside the session, type `claude` — it should connect through the LLM gateway
 
 If spawn fails, check:
 
@@ -200,7 +243,7 @@ docker compose -f docker-compose.prod.yaml logs opensandbox
 
 ---
 
-## Step 6 — Fix CORS (HTTP now)
+## Step 8 — Fix CORS (HTTP now)
 
 The dashboard and API must use the **same protocol** (both `http` or both `https`).
 
@@ -232,7 +275,7 @@ Hard-refresh the browser (Ctrl+Shift+R).
 
 ---
 
-## Step 7 — HTTPS with free Let's Encrypt
+## Step 9 — HTTPS with free Let's Encrypt
 
 Let's Encrypt does **not** issue certificates for a bare IP address. You need a **domain name** (e.g. `sandbox.example.com`) with an **A record** pointing to your EC2 public IP.
 
@@ -315,7 +358,7 @@ Add a cron job: `0 3 * * * certbot renew --quiet && docker compose -f /home/ec2-
 
 ---
 
-## Step 8 — Egress control (optional demo / production hardening)
+## Step 10 — Egress control (optional demo / production hardening)
 
 OpenSandbox can **block all outbound traffic by default** and allow only listed domains (FQDN allowlist). This requires:
 
@@ -398,7 +441,7 @@ Session URLs still use **`OPENSANDBOX_SESSION_EIP`** and high ports on the EC2 h
 
 ---
 
-## Step 9 — Operations
+## Step 11 — Operations
 
 | Task | Command |
 |------|---------|

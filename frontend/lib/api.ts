@@ -115,6 +115,15 @@ export async function terminateSession(sandboxId: string): Promise<void> {
   await apiFetch(`${apiBase()}/api/sessions/${sandboxId}`, { method: 'DELETE' })
 }
 
+
+// ── Current user ────────────────────────────────────────────────────────────
+
+export async function fetchMyPolicy(): Promise<NetworkPolicy> {
+  const res = await apiFetch(`${apiBase()}/api/me/policy`)
+  if (!res.ok) throw new Error('Failed to fetch network policy')
+  return res.json()
+}
+
 // ── Admin: Users ────────────────────────────────────────────────────────────
 
 export async function fetchUsers(): Promise<UserRecord[]> {

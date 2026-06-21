@@ -13,6 +13,7 @@ from models.guardrail import UserGuardrail
 from models.session import SessionRecord
 from models.token_usage import TokenUsage
 from models.user import User
+from models.virtual_key import VirtualKey
 from redis_client import get_redis
 from services.auth_service import hash_password
 from services.llmgw_service import _rate_key
@@ -27,7 +28,7 @@ class CreateUserRequest(BaseModel):
     sandbox_role: str | None = None
 
 
-VALID_SANDBOX_ROLES = {"ba", "dev", "tester", "devops"}
+VALID_SANDBOX_ROLES = {"ba", "frontend_dev", "backend_dev", "tester", "devops"}
 
 
 class PatchUserRequest(BaseModel):
@@ -94,14 +95,22 @@ async def create_user(
     if req.sandbox_role is not None and req.sandbox_role not in VALID_SANDBOX_ROLES:
         raise HTTPException(status_code=400, detail=f"sandbox_role must be one of {sorted(VALID_SANDBOX_ROLES)} or null")
 
+    raw_key, key_hash, key_prefix = VirtualKey.generate()
     user = User(
         id=str(uuid.uuid4()),
         email=req.email,
         hashed_password=hash_password(req.password),
         role=req.role,
         sandbox_role=req.sandbox_role,
+        api_key=raw_key,
     )
     db.add(user)
+    db.add(VirtualKey(
+        user_id=user.id,
+        key_hash=key_hash,
+        key_prefix=key_prefix,
+        label="user-default",
+    ))
 
     # Auto-assign to default group
     default_group = await db.execute(select(Group).where(Group.name == "default"))

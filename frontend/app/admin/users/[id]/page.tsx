@@ -10,6 +10,7 @@ import {
   fetchGuardrails, fetchUserGuardrails, fetchUserOverview,
   patchUser, setUserGuardrails,
 } from '@/lib/api'
+import { ROLE_METADATA } from '@/lib/roleMetadata'
 import { useChartColors } from '@/lib/theme'
 import type { ChatExchange, GuardrailPolicy, SandboxRole, UserOverview, UserRecord } from '@/types'
 
@@ -32,10 +33,11 @@ function shortId(id: string): string {
 }
 
 const SANDBOX_ROLES: { value: SandboxRole; label: string }[] = [
-  { value: 'ba', label: 'BA' },
-  { value: 'dev', label: 'Dev' },
-  { value: 'tester', label: 'Tester' },
-  { value: 'devops', label: 'DevOps' },
+  { value: 'ba',           label: 'BA' },
+  { value: 'frontend_dev', label: 'Frontend Dev' },
+  { value: 'backend_dev',  label: 'Backend Dev' },
+  { value: 'tester',       label: 'Tester' },
+  { value: 'devops',       label: 'DevOps' },
 ]
 
 const LIMIT_PRESETS = [
@@ -199,8 +201,8 @@ export default function UserDashboardPage() {
                 {user.is_active ? 'active' : 'disabled'}
               </span>
               {user.sandbox_role && (
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-500/15 text-blue-400">
-                  {user.sandbox_role.toUpperCase()}
+                <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${ROLE_METADATA[user.sandbox_role as SandboxRole]?.badgeClass ?? 'bg-raised text-fg-muted'}`}>
+                  {ROLE_METADATA[user.sandbox_role as SandboxRole]?.label ?? user.sandbox_role.toUpperCase()}
                 </span>
               )}
               <span className="text-[11px] text-fg-subtle font-mono">{shortId(user.id)}</span>
@@ -576,12 +578,6 @@ function SettingsTab({ user, allPolicies, initialPolicyIds, onChanged }: {
     })
   }
 
-  const sandboxBadge: Record<SandboxRole, string> = {
-    ba: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
-    dev: 'bg-accent/15 text-accent border-accent/30',
-    tester: 'bg-ok/15 text-ok border-ok/30',
-    devops: 'bg-warn/15 text-warn border-warn/30',
-  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -641,13 +637,27 @@ function SettingsTab({ user, allPolicies, initialPolicyIds, onChanged }: {
                 type="button"
                 onClick={() => setSandboxRole(r.value)}
                 className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-                  sandboxRole === r.value ? sandboxBadge[r.value] : 'bg-app text-fg-muted border-line hover:text-fg'
+                  sandboxRole === r.value
+                    ? (ROLE_METADATA[r.value]?.badgeClass ?? 'bg-raised text-fg border-fg-subtle/40')
+                    : 'bg-app text-fg-muted border-line hover:text-fg'
                 }`}
               >
                 {r.label}
               </button>
             ))}
           </div>
+          {sandboxRole && ROLE_METADATA[sandboxRole] && (
+            <div className="mt-2 rounded-lg bg-app border border-line px-3 py-2.5 flex flex-col gap-1.5">
+              <p className="text-[11px] text-fg-subtle">{ROLE_METADATA[sandboxRole].description}</p>
+              <div className="flex flex-wrap gap-1">
+                {ROLE_METADATA[sandboxRole].tools.map(tool => (
+                  <span key={tool} className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-raised text-fg-muted border border-line">
+                    {tool}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex justify-end mt-4">

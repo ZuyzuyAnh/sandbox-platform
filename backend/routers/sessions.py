@@ -1,6 +1,7 @@
 import json
 import logging
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -31,22 +32,29 @@ from services.opensandbox_client import (
 # Maps each work role to the corresponding VS Code sandbox image built by CuongDV.
 # Fallback: settings.vscode_image (used when user has no sandbox_role assigned).
 ROLE_IMAGE: dict[str, str] = {
-    "ba":     "opensandbox/vscode-claude-ba:latest",
-    "dev":    "opensandbox/vscode-claude-dev:latest",
-    "tester": "opensandbox/vscode-claude-tester:latest",
-    "devops": "opensandbox/vscode-claude-devops:latest",
+    "ba":           "opensandbox/vscode-claude-ba:latest",
+    "frontend_dev": "opensandbox/vscode-claude-frontend-dev:latest",
+    "backend_dev":  "opensandbox/vscode-claude-backend-dev:latest",
+    "tester":       "opensandbox/vscode-claude-tester:latest",
+    "devops":       "opensandbox/vscode-claude-devops:latest",
 }
 
-# Installed in every VS Code sandbox so `claude` works out of the box.
-# The vscode image has no node/npm, so use the native installer (standalone
-# binary into ~/.local/bin), then make sure interactive shells see it.
-# Output goes to /tmp/claude-install.log AND the container's stdout
-# (/proc/1/fd/1) so it shows up in the session log stream in the UI.
+# Runs inside every VS Code sandbox at session creation.
+# - If `claude` is already in PATH (pre-installed in the role image), the
+#   install block is skipped so we never try to reach the internet.
+# - If not present, we attempt the online installer. `set -o pipefail` makes
+#   the `curl | bash` pipe fail correctly when curl can't reach claude.ai
+#   (e.g. network policy blocks egress) rather than silently reporting "OK".
+# - PATH and default-terminal setup always runs regardless of install result.
 CLAUDE_CODE_INSTALL_CMD = (
-    "( echo '=== Installing Claude Code... ==='; "
-    "curl -fsSL https://claude.ai/install.sh | bash "
-    "&& echo '=== Claude Code install OK ===' "
-    "|| echo '=== Claude Code install FAILED ==='; "
+    "( echo '=== Claude Code setup ==='; "
+    "if command -v claude >/dev/null 2>&1; then "
+    "  echo '=== claude already installed, skipping download ==='; "
+    "else "
+    "  ( set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash ) "
+    "  && echo '=== Claude Code install OK ===' "
+    "  || echo '=== Claude Code install FAILED (network blocked or download error) ==='; "
+    "fi; "
     'grep -qs ".local/bin" "$HOME/.bashrc" || '
     "echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> \"$HOME/.bashrc\"; "
     # code-server's default terminal is /bin/sh, which never reads .bashrc —
@@ -108,7 +116,22 @@ async def create_session(
     )
     sandbox_env = {
         "ANTHROPIC_BASE_URL": gateway_base_url,
+        # Use the user's persistent key; fall back to the per-session ephemeral key
+        # for legacy users created before auto-key generation was added.
+        "ANTHROPIC_API_KEY": current_user.api_key or raw_key,
     }
+
+    # The LLM gateway is platform infrastructure — always allow egress to it,
+    # regardless of the user's group network policy.
+    if network_policy is not None:
+        gateway_host = urlparse(gateway_base_url).hostname
+        if gateway_host:
+            existing_targets = {r["target"] for r in network_policy.get("egress", [])}
+            gateway_cidr = f"{gateway_host}/32"
+            if gateway_cidr not in existing_targets:
+                network_policy.setdefault("egress", []).insert(
+                    0, {"action": "allow", "target": gateway_cidr}
+                )
 
     image = ROLE_IMAGE.get(current_user.sandbox_role or "", settings.vscode_image)
 

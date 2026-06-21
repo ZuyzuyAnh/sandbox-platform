@@ -22,6 +22,12 @@ ENV TERM=xterm-256color
 
 USER vscode
 
+# When 'npm run dev' is run inside a Vite project, auto-inject --base ./
+# so all asset paths are relative. This makes the URL printed in the terminal
+# (e.g. http://localhost:5173) work when clicked — code-server rewrites it to
+# /proxy/5173/ which is a subpath, and relative assets load correctly through it.
+RUN printf '\nnpm() {\n  if [ "$1" = "run" ] && [ "$2" = "dev" ]; then\n    for f in vite.config.js vite.config.ts vite.config.mjs vite.config.cjs; do\n      if [ -f "$f" ]; then command npm run dev -- --base ./ "${@:3}"; return; fi\n    done\n  fi\n  command npm "$@"\n}\nexport -f npm\n' >> ~/.bashrc
+
 WORKDIR /workspace
 
 # Auto-start code-server (base image CMD is just bash — must override)

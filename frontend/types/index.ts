@@ -2,6 +2,7 @@ export interface User {
   id: string
   email: string
   role: 'user' | 'admin'
+  sandbox_role: string | null
 }
 
 export interface EgressRule {
@@ -28,7 +29,7 @@ export interface GroupMember {
   role: string
 }
 
-export type SandboxRole = 'ba' | 'dev' | 'tester' | 'devops'
+export type SandboxRole = 'ba' | 'frontend_dev' | 'backend_dev' | 'tester' | 'devops'
 
 export interface UserRecord {
   id: string

@@ -24,3 +24,6 @@ class User(Base):
     # Work role — determines which VS Code sandbox image is used (ba/dev/tester/devops).
     # NULL = use the default vscode_image from config.
     sandbox_role: Mapped[str | None] = mapped_column(String, nullable=True, default=None)
+    # Auto-generated virtual key raw value — injected into sandbox sessions as ANTHROPIC_API_KEY.
+    # Stored in plaintext so it can be re-injected on every new session.
+    api_key: Mapped[str | None] = mapped_column(String, nullable=True, default=None)
