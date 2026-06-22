@@ -1,6 +1,7 @@
 {
   "defaultAction": "deny",
   "egress": [
+    { "action": "allow", "target": "YOUR_DOMAIN_OR_IP" },
     { "action": "allow", "target": "httpbin.org" },
     { "action": "allow", "target": "marketplace.visualstudio.com" },
     { "action": "allow", "target": "*.vscode-cdn.net" },

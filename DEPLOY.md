@@ -132,7 +132,7 @@ REDIS_URL=redis://redis:6379
 CORS_ORIGINS=http://203.0.113.10
 VSCODE_IMAGE=sandbox-registry.cn-zhangjiakou.cr.aliyuncs.com/opensandbox/vscode:latest
 SECRET_KEY=$(openssl rand -hex 32)
-SANDBOX_ANTHROPIC_BASE_URL=http://backend:8000/api/llmgw
+SANDBOX_ANTHROPIC_BASE_URL=http://<YOUR_PUBLIC_IP_OR_DOMAIN>/api/llmgw
 ```
 
 Generate `SECRET_KEY` in one command:
@@ -142,7 +142,7 @@ echo "SECRET_KEY=$(openssl rand -hex 32)" >> backend/.env.production
 ```
 
 `OPENSANDBOX_SESSION_HOST` must match `OPENSANDBOX_SESSION_EIP`.
-`SANDBOX_ANTHROPIC_BASE_URL` points Claude Code (inside sandboxes) to the LLM gateway directly via the backend container name. The backend is on both the `app` and `opensandbox-sandbox` networks so sandboxes can reach it without going through the host bridge.
+`SANDBOX_ANTHROPIC_BASE_URL` points Claude Code (inside sandboxes) to the LLM gateway via the public IP/domain through nginx. Must match `OPENSANDBOX_SESSION_HOST`. Also add the same host to your egress policy so sandboxes can reach it when egress filtering is enabled.
 
 ### 3c. Frontend env (optional local builds)
 
