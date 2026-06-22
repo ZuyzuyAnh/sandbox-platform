@@ -132,7 +132,7 @@ REDIS_URL=redis://redis:6379
 CORS_ORIGINS=http://203.0.113.10
 VSCODE_IMAGE=sandbox-registry.cn-zhangjiakou.cr.aliyuncs.com/opensandbox/vscode:latest
 SECRET_KEY=$(openssl rand -hex 32)
-SANDBOX_ANTHROPIC_BASE_URL=http://172.17.0.1/api/llmgw
+SANDBOX_ANTHROPIC_BASE_URL=http://backend:8000/api/llmgw
 ```
 
 Generate `SECRET_KEY` in one command:
@@ -142,7 +142,7 @@ echo "SECRET_KEY=$(openssl rand -hex 32)" >> backend/.env.production
 ```
 
 `OPENSANDBOX_SESSION_HOST` must match `OPENSANDBOX_SESSION_EIP`.
-`SANDBOX_ANTHROPIC_BASE_URL` points Claude CLI (inside sandboxes) to the LLM gateway through nginx on port 80 (the Docker host bridge IP `172.17.0.1`).
+`SANDBOX_ANTHROPIC_BASE_URL` points Claude Code (inside sandboxes) to the LLM gateway directly via the backend container name. The backend is on both the `app` and `opensandbox-sandbox` networks so sandboxes can reach it without going through the host bridge.
 
 ### 3c. Frontend env (optional local builds)
 

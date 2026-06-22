@@ -83,6 +83,7 @@ services:
         condition: service_started
     networks:
       - app
+      - opensandbox-sandbox
     restart: unless-stopped
 
   frontend:
