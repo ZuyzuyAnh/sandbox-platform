@@ -6,6 +6,9 @@ backend/.env.production
 frontend/.env.local
 frontend/.env.production
 
+# MCP Configuration (use .mcp.example.json as template)
+.mcp.json
+
 # Python
 .venv/
 __pycache__/
@@ -19,3 +22,6 @@ frontend/tsconfig.tsbuildinfo
 # IDE
 .idea/
 .vscode/
+
+*.ppt
+*.pptx

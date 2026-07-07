@@ -29,7 +29,20 @@
       "Bash(pyenv versions *)",
       "Bash(./api-test/set-model-map.sh)",
       "Bash(git add *)",
-      "Bash(git commit -m ' *)"
+      "Bash(git commit -m ' *)",
+      "Skill(deep-research)",
+      "Workflow(deep-research)",
+      "WebFetch(domain:claudecowork.im)",
+      "WebFetch(domain:www.prezent.ai)",
+      "WebFetch(domain:pasqualepillitteri.it)",
+      "WebFetch(domain:support.claude.com)",
+      "WebFetch(domain:2slides.com)",
+      "Bash(gh repo *)",
+      "WebFetch(domain:www.arcade.dev)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:plusai.com)",
+      "WebFetch(domain:toolradar.com)",
+      "WebFetch(domain:slidespeak.co)"
     ]
   }
 }
