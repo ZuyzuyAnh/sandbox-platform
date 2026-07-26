@@ -24,4 +24,5 @@ frontend/tsconfig.tsbuildinfo
 .vscode/
 
 *.ppt
+*.pdf
 *.pptx

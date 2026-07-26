@@ -1,167 +1,154 @@
-# Flezi — Agent Governance & Observability Platform: Requirements (v1)
+# Flezi — Observability & Governance Platform: Requirements (v2, narrowed scope)
 
 ## Context
 
-Flezi was built as a **developer AI sandbox** (browser VS Code + isolated containers + an LLM
-gateway). The market need has shifted: enterprises now have developers spinning up **hundreds of
-coding agents** (Claude Code, Cursor, Copilot, Gemini CLI), and **administrators need to monitor and
-govern that fleet**. Flezi repositions from "a safe place for a developer to use AI" to a
-**monitoring & governance control plane wrapped around coding agents**.
+Flezi repositions to the **Observability & Governance** column of the AI Operating Model — the
+"pane of glass" over an enterprise's fleet of coding agents. Scope is narrowed to the **four
+sub-pillars** in that column and nothing else:
 
-Reference: the AI Operating Model's **Observability & Governance** pillar (Observability/Monitoring,
-Evaluation & QA, Continuous Improvement, FinOps/Token Governance) and the broader model highlighting
-**Security-Governance-Compliance**, **Observability-Monitoring**, and **Sub-Agent → Sandbox**.
+1. **Observability / Monitoring** — telemetry, analytics, signals.
+2. **Evaluation & QA** — offline/online evals, LLM-as-judge, red-team, eval pipeline.
+3. **Continuous Improvement** — learn from production, refine, trigger fine-tunes.
+4. **FinOps / Token Governance** — budgets, circuit breakers, cost attribution, spend visibility.
 
 ### Scope decisions
-1. **v1 pillars:** Observability/Monitoring **+** Security-Governance-Compliance. FinOps/Token,
-   Evaluation & QA, and Continuous Improvement are later phases (token accounting is retained but not
-   a v1 headline).
-2. **Interception:** **LLM-gateway proxy only** in v1 — no agent hooks / OTel SDK. The gateway sees
-   prompts/responses/tokens and, for agents whose API carries tool calls (Claude Code
-   `tool_use`/`tool_result`), can *partially* reconstruct the agent trajectory — but **cannot** see
-   non-LLM shell/filesystem actions.
-3. **Sandbox:** retained as an **agent-only isolation/execution mode** ("Sub-Agent → Sandbox"), no
-   longer a developer-facing IDE.
-4. **Agents:** **multi-agent day one** — the gateway must accept multiple inbound API formats
-   (Anthropic exists; add OpenAI-compatible for Cursor/Copilot, Gemini for Gemini CLI).
+1. **In scope:** the four pillars above (O, E, I, F).
+2. **Out of scope (owned elsewhere):** Security-Governance-Compliance (identity, guardrails, audit,
+   policy, threat-intel), the **AI Gateway / Session Manager**, Multi-agent Orchestration, and
+   agent **Isolation / Sandbox**. Guardrails are referenced only as an *integration target* for
+   Eval-to-guardrail.
+3. **Telemetry source:** agents' LLM traffic and lifecycle events are **ingested** — via the
+   existing gateway's logging callbacks and/or OTel instrumentation. Flezi does **not** build the
+   gateway here; it consumes its stream.
+4. **Standard:** **OpenTelemetry** (GenAI semantic conventions) is the telemetry backbone; evals and
+   cost attach to spans.
 
 ---
 
 ## 1. Vision & positioning
 
-Flezi is the control plane between an enterprise's coding agents and the LLM providers they call.
-Every agent points its API base URL at Flezi; Flezi observes, records, and governs all agent LLM
-traffic, and can optionally run agents inside isolated sandboxes. Administrators get one pane of
-glass over the whole agent fleet: **who** ran **what agent**, against **which model**, **what it
-did**, **what it cost**, and **whether it stayed within policy**.
+Flezi is the **observability, evaluation, and cost-governance control plane** for an enterprise's
+coding agents. Every agent's traffic and lifecycle events flow in as OTel telemetry; Flezi turns that
+into fleet dashboards, quality evaluations, a continuous-improvement loop, and per-agent cost
+governance. One question answered for the whole fleet: **is each agent healthy, correct, improving,
+and within budget?**
 
 ## 2. Situation & problem
 
-- **Agent sprawl** — hundreds of agents spun up ad hoc across teams and machines.
-- **No central visibility** — no fleet view of active agents, sessions, models, or spend.
-- **No policy enforcement** — no consistent guardrails, budgets, or model allow-lists per team/agent.
-- **No audit** — activity scattered across laptops and personal API keys; nothing for compliance.
-- **Heterogeneous tooling** — Claude Code, Cursor, Copilot, Gemini CLI each speak different API formats.
+- **No fleet telemetry** — no unified metrics/logs/traces across heterogeneous coding agents.
+- **No quality signal** — no systematic way to measure hallucination, task success, or regressions.
+- **No improvement loop** — production failures are not mined back into prompt/tool/model refinement.
+- **No cost governance** — token spend is invisible and unbudgeted per agent/team/run.
+- **Fragmented tooling** — tracing, eval, and FinOps live in separate, disconnected tools.
 
 ## 3. Personas
 
 | Persona | Needs |
 |---|---|
-| **Platform / Governance Admin** | Owns the fleet; sets policy; watches health & spend. |
-| **Security / Compliance Officer** | Audit trail, guardrails, compliance evidence. |
-| **FinOps** (secondary in v1) | Cost attribution and budgets. |
-| **Developer (agent operator)** | Runs agents; onboards them to Flezi with minimal friction. |
+| **Platform / Observability Admin (IT)** | Fleet health, telemetry, dashboards, SLOs, alerts. |
+| **AI Quality / Eval Engineer (PSI)** | Evals, LLM-as-judge, red-team, regression gating. |
+| **ML / Improvement Engineer (PSI)** | Trace mining, feedback loops, prompt/model refinement. |
+| **FinOps Analyst (PSI)** | Token budgets, cost attribution, show-back/charge-back. |
 
 ## 4. Functional requirements
 
-### A. Observability & Monitoring
+### O. Observability & Monitoring
 
 | ID | Requirement |
 |----|-------------|
-| **A1** | **Universal capture** — every agent's LLM request/response is captured at the gateway across all supported API formats (prompt, response, model, tokens, `tool_use`/`tool_result` when present). |
-| **A2** | **Agent / session / run registry** — identify each agent instance, session, user, and team; attach a stable agent identity to every request. |
-| **A3** | **Live fleet view** — active agents, sessions, request throughput, error & block rates, in real time. |
-| **A4** | **Trajectory reconstruction** — per-session ordered timeline of tool calls/results derived from proxied `tool_use`/`tool_result` blocks. *Limited to what the agent's API exposes.* |
-| **A5** | **Spans / traces** — each request→response modeled as a span, grouped by session, in an OTel-compatible schema (emitted from the gateway, not from agent SDKs). |
-| **A6** | **Signals & alerts** (basic in v1) — threshold alerts on spend, error rate, blocked-request rate. |
-| **A7** | **Session replay / audit view** — full prompt/response + tool timeline for any session. |
-| **A8** | **Analytics & reporting** — usage/cost broken down per agent, user, team, model. |
+| **O1** | **Telemetry capture** — ingest metrics, logs, and traces/spans in **OTel** form; lifecycle events; hooks & intercepts from every agent. |
+| **O2** | **Distributed tracing** — each request→response modeled as a span, grouped into sessions/runs; OTel GenAI semantic conventions. |
+| **O3** | **Log & performance analytics** — log analytics plus agent/application performance metrics (latency, throughput, error rate). |
+| **O4** | **Session replay** — full prompt/response + tool timeline for any session. |
+| **O5** | **Dashboards** — fleet, per-agent, and per-session dashboards. |
+| **O6** | **Signals & alerting** — proactive alerts, SLO/SLI tracking on latency/error/quality. |
+| **O7** | **Agent trajectory & eval spans** — reconstruct the multi-step agent trajectory and emit eval spans on the trace. |
 
-### B. Security, Governance & Compliance
-
-| ID | Requirement |
-|----|-------------|
-| **B1** | **Identity & access** — per-agent non-human identity (NHI); RBAC (admin/user); short-lived / JIT keys and instant revocation. |
-| **B2** | **Guardrails & protection** — retain built-in checks (blocked keywords, PII, max prompt size); add prompt-injection defense and PII **redaction** (not just block). |
-| **B3** | **Policy-as-code** — declarative policy scoping model access, allowed tools, egress, and budget per user / team / agent. |
-| **B4** | **Approval gates / bounded autonomy** — flag/hold high-risk actions for human approval, to the extent visible in proxied traffic. *Limitation stated.* |
-| **B5** | **Immutable audit trail** — append-only, tamper-evident log of all agent traffic and admin actions. |
-| **B6** | **Incident response** — instantly suspend/kill an agent or revoke a key; freeze a team. |
-| **B7** | **Compliance traceability** — map controls to EU AI Act, ISO/IEC 42001, NIST AI RMF, SOC 2, OWASP Top 10 for LLM Apps, OWASP Agentic, MITRE ATLAS. |
-
-### C. Multi-agent gateway (enabler)
+### E. Evaluation & QA
 
 | ID | Requirement |
 |----|-------------|
-| **C1** | **Multi-format inbound** — accept Anthropic `/v1/messages` (exists), OpenAI-compatible `/v1/chat/completions` (Cursor/Copilot), and Google Gemini (Gemini CLI). |
-| **C2** | **Normalized event schema** — translate every inbound format into one internal agent-activity event used by observability and governance. |
-| **C3** | **Agent onboarding** — a documented, low-friction path to point any agent's base URL + key at Flezi. |
+| **E1** | **Offline & online evals** — run evaluations on curated datasets (offline) and on sampled live traffic (online). |
+| **E2** | **LLM-as-judge** — model-graded scoring of responses. |
+| **E3** | **Human evaluation** — human review / annotation workflows for gold judgments. |
+| **E4** | **Hallucination / faithfulness** — groundedness and correctness scoring. |
+| **E5** | **Trajectory / agent-behavior eval** — evaluate multi-step behavior, tool selection, task success. |
+| **E6** | **Red-team / adversarial eval** — probe for jailbreaks, unsafe or off-policy outputs. |
+| **E7** | **Experimentation** — A/B testing and canary rollout of prompts/models. |
+| **E8** | **Golden sets, benchmarks & regression CI** — curated datasets, benchmark suites, eval gating in CI. Includes **Eval-to-guardrail** hand-off (failing patterns exported to the guardrail owner). |
 
-### D. Agent isolation (retained, agent-only)
+### I. Continuous Improvement
 
 | ID | Requirement |
 |----|-------------|
-| **D1** | **Optional sandbox execution** — run an agent inside an isolated container; no developer IDE. |
-| **D2** | **Per-sandbox network policy** — default-deny egress scoped per team/agent. |
+| **I1** | **Trace mining** — mine production traces for failure patterns and improvement candidates. |
+| **I2** | **HITL feedback capture** — capture human-in-the-loop feedback (ratings/corrections) to curate eval sets and guide refinement. |
+| **I3** | **Prompt / tool refinement** — iterate prompts and tool definitions from evals + feedback. |
+| **I4** | **Regression catch** — detect quality regressions between versions (loops back to E8). |
+
+> **No model training in scope.** Fine-tuning / distillation ("Fine-tune Trigger" in the reference
+> diagram) is excluded — continuous improvement here is **prompt/tool engineering and eval-driven**,
+> not weight updates. A preference store (an RLHF/DPO training artifact) is likewise out of scope.
+
+### F. FinOps / Token Governance
+
+| ID | Requirement |
+|----|-------------|
+| **F1** | **Token budgets** — per agent / team / user token budgets. |
+| **F2** | **Circuit breakers** — auto-cutoff when a budget or spend threshold is breached. |
+| **F3** | **Cost per run / per agent** — attribute token cost to runs, agents, and models. |
+| **F4** | **Unit economics** — cost per task/outcome and efficiency metrics. |
+| **F5** | **Show-back / charge-back** — allocate spend to teams / cost centers. |
+| **F6** | **Spend observability** — spend dashboards, trends, and forecasts. |
 
 ## 5. Non-functional requirements
 
-- Scale to **hundreds–thousands of concurrent agents**.
-- **Minimal added proxy latency** — the gateway is now on the critical path of every agent request.
-- **Configurable retention + PII handling** for stored prompts/responses.
+- Scale to **hundreds–thousands of concurrent agents** and high-cardinality telemetry.
+- **OTel-native** ingestion; vendor-neutral storage; open export formats.
+- **Configurable retention + PII handling** for stored prompts/responses/traces.
 - **Self-hostable** (cloud / on-prem / Kubernetes).
-- **High availability** for the gateway.
+- Evals and cost attribution add **minimal overhead** to the live path (sample, don't block).
 
 ## 6. Phasing
 
-- **Phase 1 (v1):** A1–A5, A7, A8; B1, B2, B5, B6; C1–C3; D1–D2.
-- **Phase 2:** FinOps ($ cost, circuit breakers, showback/chargeback); advanced signals (A6);
-  policy-as-code (B3); approval gates (B4); compliance matrix (B7).
-- **Phase 3:** Evaluation & QA; Continuous Improvement.
+- **Phase 1:** O1–O7; F1, F3, F6; E1, E2, E4, E8.
+- **Phase 2:** E3, E5, E6, E7; F2, F4, F5; I1–I4.
+- **Phase 3:** advanced online-eval + automated prompt/tool refinement.
 
-## 7. Out of scope (v1)
+## 7. Out of scope
 
-Agent hooks / OTel SDK instrumentation; Evaluation & QA; fine-tuning; developer-facing IDE sandboxes.
+Security-Governance-Compliance; AI Gateway / Session Manager; Multi-agent Orchestration; agent
+Isolation / Sandbox; model serving / inference runtime; **LLM training / fine-tuning / distillation**
+(no model training in this project). (Owned by other teams; Flezi integrates with their telemetry and
+guardrail interfaces.)
 
 ## 8. Risks & open questions
 
-- **Gateway-only blindness** — cannot observe non-LLM actions (shell/filesystem); trajectory is partial.
-- **Multi-format inbound** (OpenAI, Gemini) is real new work in the gateway.
-- **PII / retention** — storing full prompts/responses needs a data-handling policy.
-- **Tamper-evidence approach** for the audit trail (hash chain vs. WORM store) needs a decision.
+- **OTel GenAI semantic conventions** are still evolving — pin a version; treat the internal event
+  schema as stable and the OTel mapping as a thin adapter.
+- **Eval cost & latency** — online evals and LLM-as-judge add token cost; must sample and run async.
+- **Cost-attribution fidelity** — accurate cost per run/agent depends on token counts + current price
+  tables per provider/model; needs a maintained pricing source.
+- **Telemetry hand-off contract** with the Gateway team (what fields arrive, at what granularity).
 
-## 9. Appendix — reference-diagram → requirement coverage
+## 9. Appendix — Image #5 box → requirement coverage
 
-Every box in the two reference diagrams maps to a requirement ID, with reuse-vs-build and target
-phase, so nothing is dropped silently.
+Every box in the Observability & Governance column maps to a requirement ID.
 
-### Observability & Governance pillar (Image #2)
-
-| Diagram box | Requirement | Reuse / Build | Phase |
-|---|---|---|---|
-| Telemetry — Metrics / Logs | A1, A3 | Reuse `TokenUsage`, `pool/metrics` | 1 |
-| Telemetry — Traces / Spans (OTel) | A5 | Build (gateway-emitted spans) | 1 |
-| Telemetry — Lifecycle Events | A2 | Reuse `SpawnEvent` + registry | 1 |
-| Telemetry — Hooks & Intercepts | A1 | Reuse gateway proxy (intercept point) | 1 |
-| Analytics — Log Analytics / App Perf | A8 | Extend `usage_report` | 1 |
-| Analytics — Session Replay | A7 | Reuse `ChatMessage` | 1 |
-| Signals — Proactive Alerts / Drift / SLO-SLI | A6 | Build (basic thresholds v1) | 1→2 |
-| Signals — Eval Spans / Agent Trajectory | A4, A5 | Build (from `tool_use`/`tool_result`) | 1 |
-| **Evaluation & QA** (all) | — | Deferred | 3 |
-| **Continuous Improvement** (all) | — | Deferred | 3 |
-| FinOps — Budgeting & Control / Token Budget | B3 (budget) | Reuse `VirtualKey.token_limit` | 1→2 |
-| FinOps — Circuit Breakers | B6 | Build | 2 |
-| FinOps — Cost per Run/Agent, Unit economics, Showback/Chargeback, Spend Observability | A8 (extended) | Build ($ cost model) | 2 |
-
-### Security-Governance-Compliance (Image #3)
-
-| Diagram box | Requirement | Reuse / Build | Phase |
-|---|---|---|---|
-| Identity & Access — IAM / RBAC / ABAC | B1 | Reuse users/RBAC | 1 |
-| Identity & Access — Agent Identity (NHI) / JIT / Zero Standing Privilege | B1 | Build (JIT/short-lived keys) | 1→2 |
-| Protection & Guardrails — Guardrails | B2 | Reuse `GuardrailPolicy` | 1 |
-| Protection & Guardrails — Prompt-Injection Defense | B2 | Build | 1 |
-| Protection & Guardrails — DLP / PII Redaction / Content Protection | B2 | Build (redaction) | 1 |
-| Protection & Guardrails — Bounded Autonomy / Policy-as-Code / Approval Gates | B3, B4 | Build | 2 |
-| Security Ops — Red-teaming | B7-adjacent | Deferred | 2→3 |
-| Security Ops — Immutable Audit Trail | B5 | Build (append-only + hash chain) | 1 |
-| Security Ops — Incident Response | B6 | Build (kill-switch) | 1 |
-| Governance & Policy (AI policy, Privacy/GDPR, Responsible AI, Human Oversight) | B7 | Document | 2 |
-| Standards & Compliance (EU AI Act, ISO 42001, NIST AI RMF, ISO 27001, SOC 2) | B7 | Document (traceability matrix) | 2 |
-| Threat models (OWASP LLM/Agentic/NHI, CSA MAESTRO, MITRE ATLAS) | B7 | Document | 2 |
-
-### Orchestration (Image #3, highlighted)
-
-| Diagram box | Requirement | Reuse / Build | Phase |
-|---|---|---|---|
-| Sub-Agent — Isolated Context / Scoped / Sandbox | D1, D2 | Reuse OpenSandbox + `Group.network_policy` | 1 |
+| Sub-pillar | Diagram box | Requirement |
+|---|---|---|
+| Observability | Telemetry: Metrics / Logs / Traces-Spans (OTel) | O1, O2 |
+| Observability | Telemetry: Lifecycle Events / Hooks & Intercepts | O1 |
+| Observability | Analytics: Log Analytics / App Performance | O3 |
+| Observability | Analytics: Session Replay / Dashboards | O4, O5 |
+| Observability | Signals: Proactive Alerts / Drift / SLO-SLI | O6 |
+| Observability | Signals: Eval Spans / Agent Trajectory | O7 |
+| Evaluation & QA | Methods: Offline/Online Evals / LLM-as-judge / Human Eval | E1, E2, E3 |
+| Evaluation & QA | Targets: Hallucination-Faithfulness / Trajectory-Agent / Red-team | E4, E5, E6 |
+| Evaluation & QA | Pipeline: A/B & Canary / Eval-to-guardrail / Golden Sets / Benchmarks / Regression CI | E7, E8 |
+| Continuous Improvement | Learn: Trace mining / HITL Feedback | I1, I2 |
+| Continuous Improvement | Learn: Feedback / Preference Store | *out of scope (training artifact)* |
+| Continuous Improvement | Refine: Prompt/Tool refine / Regression catch | I3, I4 |
+| Continuous Improvement | Refine: Fine-tune Trigger | *out of scope (no model training)* |
+| FinOps / Token | Budgeting & Control: Token Budget / Circuit Breakers | F1, F2 |
+| FinOps / Token | Visibility: Cost per Run/Agent / Unit economics / Show-back-Chargeback / Spend Observability | F3, F4, F5, F6 |

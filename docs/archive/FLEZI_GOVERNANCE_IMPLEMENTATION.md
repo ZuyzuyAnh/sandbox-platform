@@ -1,7 +1,8 @@
 # Flezi — Agent Governance & Observability Platform: Implementation Plan (v1)
 
 Companion to [`FLEZI_GOVERNANCE_REQUIREMENTS.md`](./FLEZI_GOVERNANCE_REQUIREMENTS.md). Requirement
-IDs (A1–A8, B1–B7, C1–C3, D1–D2) refer to that document.
+IDs (A1–A8, B1/B2/B6/B8, C1–C3, D1–D2) refer to that document. **Governance & Compliance (B3, B4,
+B5, B7) is owned by a separate team** and is out of scope for this plan.
 
 ## Architecture
 
@@ -9,9 +10,10 @@ The **LLM gateway is the interception hub.** All agent traffic enters through it
 layer** converts each inbound API dialect (Anthropic / OpenAI / Gemini) into one internal
 `AgentEvent` / span record. That record feeds two paths:
 
-1. **Persistence** — audit trail + observability store (sessions, spans, trajectory).
-2. **Inline governance** — guardrails, budgets, policy, and the incident kill-switch, evaluated
-   before the request is forwarded to the provider.
+1. **Persistence** — observability store (sessions, spans, trajectory). *(The immutable audit trail
+   is consumed downstream by the separate Governance team.)*
+2. **Inline security** — guardrails and the incident kill-switch, evaluated before the request is
+   forwarded to the provider.
 
 The sandbox becomes an **optional downstream execution target**, not the entry point.
 
@@ -23,10 +25,10 @@ agent (Claude Code / Cursor / Copilot / Gemini CLI)
 │  LLM Gateway  (backend/routers/llmgw.py)       │
 │   ├─ inbound adapters (anthropic/openai/gemini)│  ← WS1
 │   ├─ normalize → AgentEvent / span             │  ← WS2
-│   ├─ inline governance (guardrails/budget/kill)│  ← WS4
+│   ├─ inline security (guardrails / kill-switch) │  ← WS4
 │   └─ forward to provider (LiteLLM)             │
 └───────────────┬───────────────────────────────┘
-                ├─► persistence: AgentEvent + audit chain   ← WS2, WS5
+                ├─► persistence: AgentEvent            ← WS2  (→ Governance team's audit)
                 └─► observability APIs + dashboard          ← WS3
 optional: agent runs inside sandbox (OpenSandbox) with egress policy   ← WS6
 ```
@@ -72,7 +74,7 @@ optional: agent runs inside sandbox (OpenSandbox) with egress policy   ← WS6
 - **New:** `backend/routers/observability.py`, `frontend/app/admin/agents/*` (fleet + session replay).
 - **Verify:** dashboard shows live agents; opening a session replays prompts/responses + tool timeline.
 
-### WS4 — Governance controls (B1, B2, B6)
+### WS4 — Security controls (B1, B2, B6)
 - Extend guardrails with prompt-injection defense + PII **redaction** mode. Add JIT/short-lived keys
   and an **incident kill-switch** (suspend agent / revoke key / freeze team), enforced inline in the
   proxy before forwarding.
@@ -81,13 +83,6 @@ optional: agent runs inside sandbox (OpenSandbox) with egress policy   ← WS6
 - **New:** admin incident action endpoint + UI control.
 - **Verify:** a blocked/redacted prompt is enforced; killing a key immediately rejects its next request.
 
-### WS5 — Immutable audit trail (B5)
-- Make the activity log append-only with a **hash chain** (each record references the prior record's
-  hash); add a compliance export + a chain-verification endpoint.
-- **New:** audit service + verification endpoint.
-- **Modify:** capture path (write audit record alongside `AgentEvent`).
-- **Verify:** tampering with any stored record is detectable by recomputing the chain.
-
 ### WS6 — Agent-only sandbox mode (D1, D2)
 - Repurpose spawn/OpenSandbox to launch **agents** (not developer IDEs); apply `Group.network_policy`
   egress per sandbox. Sunset developer-facing IDE surfaces from the product path.
@@ -95,26 +90,26 @@ optional: agent runs inside sandbox (OpenSandbox) with egress policy   ← WS6
   `frontend` views.
 - **Verify:** an agent runs in a sandbox with default-deny egress; no browser-IDE entry point remains.
 
-### WS7 — Compliance traceability matrix (B7, Phase 2)
-- Author the control → standard mapping (EU AI Act, ISO/IEC 42001, NIST AI RMF, SOC 2, OWASP
-  LLM/Agentic/NHI, CSA MAESTRO, MITRE ATLAS) as living documentation tied to requirement IDs.
+> **Handed to the Governance team (out of scope):** immutable audit trail (was WS5, B5), policy-as-code
+> (B3), approval gates / bounded autonomy (B4), and the compliance traceability matrix (was WS7, B7).
+> This plan exposes the normalized `AgentEvent` stream (WS2) as the hand-off they consume.
 
 ## Sequencing
 
-WS1 → WS2 → WS3 form the observability spine, running roughly in parallel with WS4 (governance) and
-WS5 (audit); WS6 proceeds alongside; WS7 is documentation, last.
+WS1 → WS2 → WS3 form the observability spine, running roughly in parallel with WS4 (security controls);
+WS6 (sandbox) proceeds alongside.
 
-- **Phase 1 (v1):** WS1–WS6 core.
-- **Phase 2:** policy-as-code (B3), approval gates (B4), FinOps ($ cost / circuit breakers /
-  chargeback), WS7.
+- **Phase 1 (v1):** WS1–WS4, WS6 core.
+- **Phase 2:** FinOps ($ cost / circuit breakers / chargeback); advanced signals (A6);
+  threat intelligence (B8).
 - **Phase 3:** Evaluation & QA + Continuous Improvement.
 
 ## Testing strategy
 
 Extend `api-test/*` with:
 - **Per-dialect gateway tests** (Anthropic / OpenAI / Gemini) asserting identical normalized events.
-- **Multi-turn session test** asserting trajectory reconstruction + audit-chain integrity.
-- **Governance test** asserting block / redact / kill-switch enforcement.
+- **Multi-turn session test** asserting trajectory reconstruction.
+- **Security test** asserting block / redact / kill-switch enforcement.
 
 ## Verification (whole effort)
 
@@ -122,4 +117,4 @@ Extend `api-test/*` with:
   the requirements doc); deferred items marked Phase 2/3.
 - **Grounding** — every "reuse" path above exists in the repo.
 - **Consistency** — the four scope decisions appear across scope, functional requirements, phasing,
-  and risks (esp. the gateway-only limitation in A4/B4 + Risks).
+  and risks (esp. the gateway-only limitation in A4 + Risks).
